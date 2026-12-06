@@ -1,0 +1,74 @@
+name: Build Crab Game Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install game dependencies
+        working-directory: source-crab1
+        run: npm install
+
+      - name: Install Capacitor
+        working-directory: source-crab1
+        run: npm install @capacitor/core @capacitor/cli @capacitor/android
+
+      - name: Create Capacitor configuration
+        working-directory: source-crab1
+        run: |
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.beachcrab.balls1",
+            "appName": "Beach Crab Balls",
+            "webDir": "dist"
+          }
+          EOF
+
+      - name: Build web game
+        working-directory: source-crab1
+        run: npm run build
+
+      - name: Add Android platform
+        working-directory: source-crab1
+        run: npx cap add android
+
+      - name: Sync Android project
+        working-directory: source-crab1
+        run: npx cap sync android
+
+      - name: Build APK
+        working-directory: source-crab1
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: beach-crab-balls1-apk
+          path: source-crab1/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
