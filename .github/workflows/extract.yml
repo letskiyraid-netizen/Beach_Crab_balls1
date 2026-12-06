@@ -1,0 +1,29 @@
+name: Extract Crab Game ZIP
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract game archive
+        run: |
+          mkdir -p source-crab1
+          unzip -o mobile-ball-merge-game_crab1.zip -d source-crab1
+          echo "=== Extracted files ==="
+          find source-crab1 -maxdepth 3 -type f | head -200
+
+      - name: Commit extracted source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add source-crab1
+          git commit -m "Extract Crab game source archive" || echo "No changes to commit"
+          git push
