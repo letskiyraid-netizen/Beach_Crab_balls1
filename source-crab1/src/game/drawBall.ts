@@ -68,7 +68,10 @@ function spherePoint(lat: number, lon: number): Vec3 {
   return { x: c * Math.sin(lon), y: Math.sin(lat), z: c * Math.cos(lon) };
 }
 
-/** * Поворот точки: yaw (вертикальная ось) → pitch (горизонтальная ось) → roll (ось экрана). * Именно yaw и pitch дают движение «в глубину», которого не было у плоского диска. */
+/**
+ * Поворот точки: yaw (вертикальная ось) → pitch (горизонтальная ось) → roll (ось экрана).
+ * Именно yaw и pitch дают движение «в глубину», которого не было у плоского диска.
+ */
 function rotatePoint(p: Vec3, cy: number, sy: number, cp: number, sp: number, cr: number, sr: number): Vec3 {
   // yaw вокруг Y
   const x1 = cy * p.x + sy * p.z;
@@ -86,8 +89,29 @@ function rotatePoint(p: Vec3, cy: number, sy: number, cp: number, sp: number, cr
   };
 }
 
-/** * Рисует пляжный мяч как настоящую сферу. * * Поверхность разбита на маленькие ячейки. Каждая ячейка проектируется на экран, * сортируется по глубине и закрашивается цветом своей дольки. Поэтому при вращении * дольки не просто крутятся диском, а приближаются, удаляются и меняют форму. * Свет и блик остаются на месте — это окончательно выдаёт объём. * * angle — физический угол качения из matter-js. * yaw/pitch — дополнительный объёмный наклон, который обновляется от скорости мяча. */
-export function drawBeachBall( ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, angle: number, tier: Tier, alpha = 1, scale = 1, yaw = 0.35, pitch = -0.12, ): void {
+/**
+ * Рисует пляжный мяч как настоящую сферу.
+ *
+ * Поверхность разбита на маленькие ячейки. Каждая ячейка проектируется на экран,
+ * сортируется по глубине и закрашивается цветом своей дольки. Поэтому при вращении
+ * дольки не просто крутятся диском, а приближаются, удаляются и меняют форму.
+ * Свет и блик остаются на месте — это окончательно выдаёт объём.
+ *
+ * angle — физический угол качения из matter-js.
+ * yaw/pitch — дополнительный объёмный наклон, который обновляется от скорости мяча.
+ */
+export function drawBeachBall(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  angle: number,
+  tier: Tier,
+  alpha = 1,
+  scale = 1,
+  yaw = 0.35,
+  pitch = -0.12,
+): void {
   if (r < 0.5) return;
   const s = Math.max(0.05, scale);
   const cyaw = Math.cos(yaw);
@@ -197,8 +221,17 @@ export function drawBeachBall( ctx: CanvasRenderingContext2D, cx: number, cy: nu
   ctx.restore();
 }
 
-/** * Один горизонтальный ряд всех уровней. * Открытые мячи яркие и обведены рамкой, последний открытый — коралловой, * закрытые — приглушённые и с маленьким замком. */
-export function drawChain( ctx: CanvasRenderingContext2D, w: number, h: number, maxTier: number, ): void {
+/**
+ * Один горизонтальный ряд всех уровней.
+ * Открытые мячи яркие и обведены рамкой, последний открытый — коралловой,
+ * закрытые — приглушённые и с маленьким замком.
+ */
+export function drawChain(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  maxTier: number,
+): void {
   const n = TIERS.length;
   const gap = Math.max(2, Math.min(5, w * 0.012));
   // Все мячи одного размера и строго в одну линию — ряд никогда не переносится.
