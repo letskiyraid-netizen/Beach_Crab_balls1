@@ -124,6 +124,8 @@ export class BeachGame {
   private readonly engine: Matter.Engine;
   private walls: Matter.Body[] = [];
   private readonly balls = new Map<number, BallInfo>();
+  private readonly bodyScratch: Matter.Body[] = [];
+  private readonly orderedScratch: BallInfo[] = [];
   private pending: Array<[Matter.Body, Matter.Body]> = [];
 
   private status: Status = 'menu';
@@ -963,7 +965,8 @@ export class BeachGame {
   }
 
   private tick(): void {
-    const bodies: Matter.Body[] = [];
+    const bodies = this.bodyScratch;
+    bodies.length = 0;
     for (const info of this.balls.values()) bodies.push(info.body);
     clampVelocities(bodies);
     Matter.Engine.update(this.engine, STEP);
@@ -1083,7 +1086,10 @@ export class BeachGame {
     drawCrab(ctx, this.crabX, L.H - 20, this.time, this.crabExcite);
 
     // Нижние мячи рисуем последними: при наложении получается правильная глубина сцены.
-    const ordered = Array.from(this.balls.values()).sort((a, b) => a.body.position.y - b.body.position.y);
+    const ordered = this.orderedScratch;
+    ordered.length = 0;
+    for (const info of this.balls.values()) ordered.push(info);
+    ordered.sort((a, b) => a.body.position.y - b.body.position.y);
     for (const info of ordered) {
       const age = this.time - info.born;
       const pop = age < 200 ? easeOutBack(Math.max(0, age) / 200) : 1;
