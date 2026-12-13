@@ -91,6 +91,28 @@ function rotatePoint(p: Vec3, cy: number, sy: number, cp: number, sp: number, cr
   };
 }
 
+/** Поворачивает вершину и сразу записывает экранные координаты без создания Vec3. */
+function rotateAndStore(
+  p: Vec3,
+  cy: number, sy: number,
+  cp: number, sp: number,
+  cr: number, sr: number,
+  radius: number,
+  offset: number,
+): number {
+  const x1 = cy * p.x + sy * p.z;
+  const y1 = p.y;
+  const z1 = -sy * p.x + cy * p.z;
+  const y2 = cp * y1 - sp * z1;
+  const z2 = sp * y1 + cp * z1;
+  const x = cr * x1 - sr * y2;
+  const y = sr * x1 + cr * y2;
+  renderXs[offset] = x * radius;
+  renderYs[offset] = y * radius;
+  return z2;
+}
+
+
 /**
  * Рисует пляжный мяч как настоящую сферу.
  *
@@ -158,17 +180,13 @@ export function drawBeachBall(
   let visible = 0;
   for (let i = 0; i < cellCount; i++) {
     const base = baseCells[i];
-    const p0 = rotatePoint(base.p0, cyaw, syaw, cpitch, spitch, croll, sroll);
-    const p1 = rotatePoint(base.p1, cyaw, syaw, cpitch, spitch, croll, sroll);
-    const p2 = rotatePoint(base.p2, cyaw, syaw, cpitch, spitch, croll, sroll);
-    const p3 = rotatePoint(base.p3, cyaw, syaw, cpitch, spitch, croll, sroll);
-    const z = (p0.z + p1.z + p2.z + p3.z) / 4;
-    if (z < -0.12) continue;
     const k = visible * 4;
-    renderXs[k] = p0.x * r; renderYs[k] = p0.y * r;
-    renderXs[k + 1] = p1.x * r; renderYs[k + 1] = p1.y * r;
-    renderXs[k + 2] = p2.x * r; renderYs[k + 2] = p2.y * r;
-    renderXs[k + 3] = p3.x * r; renderYs[k + 3] = p3.y * r;
+    const z0 = rotateAndStore(base.p0, cyaw, syaw, cpitch, spitch, croll, sroll, r, k);
+    const z1 = rotateAndStore(base.p1, cyaw, syaw, cpitch, spitch, croll, sroll, r, k + 1);
+    const z2 = rotateAndStore(base.p2, cyaw, syaw, cpitch, spitch, croll, sroll, r, k + 2);
+    const z3 = rotateAndStore(base.p3, cyaw, syaw, cpitch, spitch, croll, sroll, r, k + 3);
+    const z = (z0 + z1 + z2 + z3) / 4;
+    if (z < -0.12) continue;
     renderZs[visible] = z;
     renderOrder.push(visible);
     renderSource.push(i);
