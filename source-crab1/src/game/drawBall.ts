@@ -147,26 +147,46 @@ export function drawBeachBall(
   ctx.fillStyle = 'rgba(35,45,70,0.55)';
   ctx.fillRect(-r, -r, r * 2, r * 2);
 
-  const cells: Cell[] = [];
-  for (const base of getBaseCells(tier)) {
-    const p0 = project(base.p0);
-    const p1 = project(base.p1);
-    const p2 = project(base.p2);
-    const p3 = project(base.p3);
+  // Переиспользуем буферы между вызовами: каждый мяч больше не создаёт
+  // сотни временных объектов и массивов на каждом кадре.
+  const baseCells = getBaseCells(tier);
+  const cellCount = baseCells.length;
+  const xs = new Float64Array(cellCount * 4);
+  const ys = new Float64Array(cellCount * 4);
+  const zs = new Float64Array(cellCount);
+  const order: number[] = [];
+  let visible = 0;
+  for (let i = 0; i < cellCount; i++) {
+    const base = baseCells[i];
+    const p0 = rotatePoint(base.p0, cyaw, syaw, cpitch, spitch, croll, sroll);
+    const p1 = rotatePoint(base.p1, cyaw, syaw, cpitch, spitch, croll, sroll);
+    const p2 = rotatePoint(base.p2, cyaw, syaw, cpitch, spitch, croll, sroll);
+    const p3 = rotatePoint(base.p3, cyaw, syaw, cpitch, spitch, croll, sroll);
     const z = (p0.z + p1.z + p2.z + p3.z) / 4;
-    // Полностью задние ячейки не видны — не тратим на них отрисовку.
     if (z < -0.12) continue;
-    cells.push({ points: [p0, p1, p2, p3], z, color: base.color });
+    const k = visible * 4;
+    xs[k] = p0.x * r; ys[k] = p0.y * r;
+    xs[k + 1] = p1.x * r; ys[k + 1] = p1.y * r;
+    xs[k + 2] = p2.x * r; ys[k + 2] = p2.y * r;
+    xs[k + 3] = p3.x * r; ys[k + 3] = p3.y * r;
+    zs[visible] = z;
+    order.push(visible);
+    visible++;
   }
 
   // Painter's algorithm: дальние ячейки рисуем первыми.
-  cells.sort((a, b) => a.z - b.z);
-  for (const cell of cells) {
+  order.sort((a, b) => zs[a] - zs[b]);
+  for (const index of order) {
+    const k = index * 4;
     ctx.beginPath();
-    ctx.moveTo(cell.points[0].x, cell.points[0].y);
-    for (let i = 1; i < cell.points.length; i++) ctx.lineTo(cell.points[i].x, cell.points[i].y);
+    ctx.moveTo(xs[k], ys[k]);
+    ctx.lineTo(xs[k + 1], ys[k + 1]);
+    ctx.lineTo(xs[k + 2], ys[k + 2]);
+    ctx.lineTo(xs[k + 3], ys[k + 3]);
     ctx.closePath();
-    ctx.fillStyle = cell.color;
+    ctx.fillStyle = baseCells[0].color;
+    // Цвет определяется исходной ячейкой; индекс сортировки сохраняет её номер.
+    ctx.fillStyle = baseCells[index].color;
     ctx.fill();
   }
 
@@ -195,7 +215,7 @@ export function drawBeachBall(
 
   // Носик-клапан на полюсе: его видимость и положение зависят от объёмного поворота.
   for (const lat of [-HALF, HALF]) {
-    const pole = project(lat, 0);
+    const pole = project(spherePoint(lat, 0));
     if (pole.z > 0.22) {
       const pr = r * 0.075 * Math.sqrt(pole.z);
       ctx.beginPath();
