@@ -124,6 +124,8 @@ export class BeachGame {
   private readonly engine: Matter.Engine;
   private walls: Matter.Body[] = [];
   private readonly balls = new Map<number, BallInfo>();
+  private readonly bodyScratch: Matter.Body[] = [];
+  private readonly orderedScratch: BallInfo[] = [];
   private pending: Array<[Matter.Body, Matter.Body]> = [];
 
   private status: Status = 'menu';
@@ -566,8 +568,9 @@ export class BeachGame {
       merging: false,
       yaw: Math.random() * TAU,
       pitch: (Math.random() - 0.5) * 0.3,
-      spinY: (Math.random() - 0.5) * 0.012,
-      spinX: (Math.random() - 0.5) * 0.008,
+      // Новый мяч начинает без искусственного вращения.
+      spinY: 0,
+      spinX: 0,
     });
     this.current = this.next;
     this.next = randomTier();
@@ -580,6 +583,39 @@ export class BeachGame {
     this.emit();
   }
 
+  /**
+   * Передаёт объёмному вращению касательную скорость в реальной точке контакта.
+   * Нормальная составляющая отвечает за отскок и не должна раскручивать шар.
+   */
+  private applyCollisionSpin(
+    info: BallInfo,
+    body: Matter.Body,
+    other: Matter.Body,
+    point: Matter.Vector,
+    normal: Matter.Vector,
+  ): void {
+    const rx = point.x - body.position.x;
+    const ry = point.y - body.position.y;
+    const ox = point.x - other.position.x;
+    const oy = point.y - other.position.y;
+
+    // Скорость точки контакта с учётом уже имеющегося вращения тел в плоскости.
+    const vx = body.velocity.x - body.angularVelocity * ry
+      - (other.velocity.x - other.angularVelocity * oy);
+    const vy = body.velocity.y + body.angularVelocity * rx
+      - (other.velocity.y + other.angularVelocity * ox);
+
+    const normalSpeed = vx * normal.x + vy * normal.y;
+    const tangentX = vx - normalSpeed * normal.x;
+    const tangentY = vy - normalSpeed * normal.y;
+    const scale = 0.055 / Math.max(1, info.r);
+
+    // Движение по горизонтали вращает шар вокруг вертикали (yaw),
+    // движение по вертикали — вокруг горизонтальной оси (pitch).
+    info.spinY = clamp(info.spinY + tangentX * scale, -0.09, 0.09);
+    info.spinX = clamp(info.spinX - tangentY * scale, -0.09, 0.09);
+  }
+
   /** matter-js сообщает о новых касаниях — здесь решаем, что сливать. */
   private onCollision = (e: Matter.IEventCollision<Matter.Engine>) => {
     for (const pair of e.pairs) {
@@ -590,13 +626,13 @@ export class BeachGame {
       if (ia && ib) {
         const rel = Math.hypot(a.velocity.x - b.velocity.x, a.velocity.y - b.velocity.y);
         if (rel > 4) this.audio.playBounce(rel);
-        if (rel > 1.2) {
-          // Столкновение добавляет небольшой объёмный занос, а не только вращение диска.
-          const kick = Math.min(0.03, rel * 0.0025);
-          ia.spinY = clamp(ia.spinY + (Math.random() - 0.5) * kick, -0.04, 0.04);
-          ib.spinY = clamp(ib.spinY + (Math.random() - 0.5) * kick, -0.04, 0.04);
-          ia.spinX = clamp(ia.spinX + (Math.random() - 0.5) * kick, -0.03, 0.03);
-          ib.spinX = clamp(ib.spinX + (Math.random() - 0.5) * kick, -0.03, 0.03);
+        if (e.name === 'collisionStart') {
+          const supports = pair.collision.supports;
+          const point = supports.length > 0
+            ? supports[0]
+            : { x: (a.position.x + b.position.x) / 2, y: (a.position.y + b.position.y) / 2 };
+          this.applyCollisionSpin(ia, a, b, point, pair.collision.normal);
+          this.applyCollisionSpin(ib, b, a, point, pair.collision.normal);
         }
         if (ia.tier === ib.tier && !ia.merging && !ib.merging) {
           ia.merging = true;
@@ -605,8 +641,17 @@ export class BeachGame {
         }
       } else if (ia || ib) {
         const ball = ia ? a : b;
+        const info = ia || ib;
+        const other = ia ? b : a;
         const v = Math.hypot(ball.velocity.x, ball.velocity.y);
         if (v > 5) this.audio.playBounce(v);
+        if (e.name === 'collisionStart' && info) {
+          const supports = pair.collision.supports;
+          const point = supports.length > 0
+            ? supports[0]
+            : { x: (a.position.x + b.position.x) / 2, y: (a.position.y + b.position.y) / 2 };
+          this.applyCollisionSpin(info, ball, other, point, pair.collision.normal);
+        }
       }
     }
   };
@@ -669,8 +714,9 @@ export class BeachGame {
         merging: false,
         yaw: (ia.yaw + ib.yaw) / 2 + (Math.random() - 0.5) * 0.8,
         pitch: (ia.pitch + ib.pitch) / 2 + (Math.random() - 0.5) * 0.5,
-        spinY: (Math.random() - 0.5) * 0.018,
-        spinX: (Math.random() - 0.5) * 0.012,
+        // При слиянии сохраняем часть вращения обоих исходных мячей.
+        spinY: clamp((ia.spinY + ib.spinY) * 0.5, -0.09, 0.09),
+        spinX: clamp((ia.spinX + ib.spinX) * 0.5, -0.09, 0.09),
       });
 
       this.score += info.score;
@@ -963,7 +1009,8 @@ export class BeachGame {
   }
 
   private tick(): void {
-    const bodies: Matter.Body[] = [];
+    const bodies = this.bodyScratch;
+    bodies.length = 0;
     for (const info of this.balls.values()) bodies.push(info.body);
     clampVelocities(bodies);
     Matter.Engine.update(this.engine, STEP);
@@ -973,10 +1020,12 @@ export class BeachGame {
       if (info.grace > 0) info.grace = Math.max(0, info.grace - STEP);
       const vx = info.body.velocity.x;
       const vy = info.body.velocity.y;
-      info.yaw = wrapAngle(info.yaw + info.spinY + vx * 0.0025);
-      info.pitch = wrapAngle(info.pitch + info.spinX + vy * 0.0012);
-      info.spinY *= 0.992;
-      info.spinX *= 0.99;
+      // Скорость даёт качение, а затухающая угловая скорость — инерцию после удара.
+      const roll = 0.075 / Math.max(1, info.r);
+      info.yaw = wrapAngle(info.yaw + info.spinY + vx * roll);
+      info.pitch = wrapAngle(info.pitch + info.spinX + vy * roll);
+      info.spinY *= 0.999;
+      info.spinX *= 0.999;
     }
 
     this.processMerges();
@@ -1083,7 +1132,10 @@ export class BeachGame {
     drawCrab(ctx, this.crabX, L.H - 20, this.time, this.crabExcite);
 
     // Нижние мячи рисуем последними: при наложении получается правильная глубина сцены.
-    const ordered = Array.from(this.balls.values()).sort((a, b) => a.body.position.y - b.body.position.y);
+    const ordered = this.orderedScratch;
+    ordered.length = 0;
+    for (const info of this.balls.values()) ordered.push(info);
+    ordered.sort((a, b) => a.body.position.y - b.body.position.y);
     for (const info of ordered) {
       const age = this.time - info.born;
       const pop = age < 200 ? easeOutBack(Math.max(0, age) / 200) : 1;

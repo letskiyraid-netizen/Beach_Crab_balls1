@@ -12,12 +12,6 @@ const SEAM = 0.013;
 
 type Vec3 = { x: number; y: number; z: number };
 
-interface Cell {
-  points: Vec3[];
-  z: number;
-  color: string;
-}
-
 interface BaseCell {
   p0: Vec3;
   p1: Vec3;
@@ -28,6 +22,14 @@ interface BaseCell {
 
 // Геометрия долек не меняется от кадра к кадру: кэшируем её отдельно для каждого уровня.
 const geometryCache = new WeakMap<Tier, BaseCell[]>();
+const MAX_CELLS = 6 * LAT_SEGMENTS * LON_SEGMENTS;
+// drawBeachBall вызывается последовательно; общие scratch-буферы исключают
+// сотни краткоживущих объектов на каждый мяч и каждый кадр.
+const renderXs = new Float64Array(MAX_CELLS * 4);
+const renderYs = new Float64Array(MAX_CELLS * 4);
+const renderZs = new Float64Array(MAX_CELLS);
+const renderOrder: number[] = [];
+const renderSource: number[] = [];
 
 function getBaseCells(tier: Tier): BaseCell[] {
   const cached = geometryCache.get(tier);
@@ -89,6 +91,28 @@ function rotatePoint(p: Vec3, cy: number, sy: number, cp: number, sp: number, cr
   };
 }
 
+/** Поворачивает вершину и сразу записывает экранные координаты без создания Vec3. */
+function rotateAndStore(
+  p: Vec3,
+  cy: number, sy: number,
+  cp: number, sp: number,
+  cr: number, sr: number,
+  radius: number,
+  offset: number,
+): number {
+  const x1 = cy * p.x + sy * p.z;
+  const y1 = p.y;
+  const z1 = -sy * p.x + cy * p.z;
+  const y2 = cp * y1 - sp * z1;
+  const z2 = sp * y1 + cp * z1;
+  const x = cr * x1 - sr * y2;
+  const y = sr * x1 + cr * y2;
+  renderXs[offset] = x * radius;
+  renderYs[offset] = y * radius;
+  return z2;
+}
+
+
 /**
  * Рисует пляжный мяч как настоящую сферу.
  *
@@ -147,26 +171,39 @@ export function drawBeachBall(
   ctx.fillStyle = 'rgba(35,45,70,0.55)';
   ctx.fillRect(-r, -r, r * 2, r * 2);
 
-  const cells: Cell[] = [];
-  for (const base of getBaseCells(tier)) {
-    const p0 = project(base.p0);
-    const p1 = project(base.p1);
-    const p2 = project(base.p2);
-    const p3 = project(base.p3);
-    const z = (p0.z + p1.z + p2.z + p3.z) / 4;
-    // Полностью задние ячейки не видны — не тратим на них отрисовку.
+  // Переиспользуем буферы между вызовами: каждый мяч больше не создаёт
+  // сотни временных объектов и массивов на каждом кадре.
+  const baseCells = getBaseCells(tier);
+  const cellCount = baseCells.length;
+  renderOrder.length = 0;
+  renderSource.length = 0;
+  let visible = 0;
+  for (let i = 0; i < cellCount; i++) {
+    const base = baseCells[i];
+    const k = visible * 4;
+    const z0 = rotateAndStore(base.p0, cyaw, syaw, cpitch, spitch, croll, sroll, r, k);
+    const z1 = rotateAndStore(base.p1, cyaw, syaw, cpitch, spitch, croll, sroll, r, k + 1);
+    const z2 = rotateAndStore(base.p2, cyaw, syaw, cpitch, spitch, croll, sroll, r, k + 2);
+    const z3 = rotateAndStore(base.p3, cyaw, syaw, cpitch, spitch, croll, sroll, r, k + 3);
+    const z = (z0 + z1 + z2 + z3) / 4;
     if (z < -0.12) continue;
-    cells.push({ points: [p0, p1, p2, p3], z, color: base.color });
+    renderZs[visible] = z;
+    renderOrder.push(visible);
+    renderSource.push(i);
+    visible++;
   }
 
   // Painter's algorithm: дальние ячейки рисуем первыми.
-  cells.sort((a, b) => a.z - b.z);
-  for (const cell of cells) {
+  renderOrder.sort((a, b) => renderZs[a] - renderZs[b]);
+  for (const index of renderOrder) {
+    const k = index * 4;
     ctx.beginPath();
-    ctx.moveTo(cell.points[0].x, cell.points[0].y);
-    for (let i = 1; i < cell.points.length; i++) ctx.lineTo(cell.points[i].x, cell.points[i].y);
+    ctx.moveTo(renderXs[k], renderYs[k]);
+    ctx.lineTo(renderXs[k + 1], renderYs[k + 1]);
+    ctx.lineTo(renderXs[k + 2], renderYs[k + 2]);
+    ctx.lineTo(renderXs[k + 3], renderYs[k + 3]);
     ctx.closePath();
-    ctx.fillStyle = cell.color;
+    ctx.fillStyle = baseCells[renderSource[index]].color;
     ctx.fill();
   }
 
@@ -195,7 +232,7 @@ export function drawBeachBall(
 
   // Носик-клапан на полюсе: его видимость и положение зависят от объёмного поворота.
   for (const lat of [-HALF, HALF]) {
-    const pole = project(lat, 0);
+    const pole = project(spherePoint(lat, 0));
     if (pole.z > 0.22) {
       const pr = r * 0.075 * Math.sqrt(pole.z);
       ctx.beginPath();
