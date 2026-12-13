@@ -12,12 +12,6 @@ const SEAM = 0.013;
 
 type Vec3 = { x: number; y: number; z: number };
 
-interface Cell {
-  points: Vec3[];
-  z: number;
-  color: string;
-}
-
 interface BaseCell {
   p0: Vec3;
   p1: Vec3;
