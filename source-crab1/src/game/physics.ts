@@ -8,9 +8,9 @@ export const MAX_SPEED = 28;
 
 const BALL_OPTIONS: Matter.IBodyDefinition = {
   restitution: 0.12,
-  friction: 0.18,
+  friction: 0.14,
   frictionStatic: 0.6,
-  frictionAir: 0.008,
+  frictionAir: 0.0035,
   density: 0.0015,
   label: 'ball',
 };
