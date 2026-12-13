@@ -16,7 +16,7 @@ export function BallCanvas({ tier, size, angle = -0.4, className }: BallCanvasPr
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
     c.width = Math.round(size * dpr);
     c.height = Math.round(size * dpr);
     const ctx = c.getContext('2d');
@@ -51,7 +51,7 @@ export function TierChain({ maxTier, height, className }: TierChainProps) {
     if (!c) return;
     const render = () => {
       const w = Math.max(120, Math.round(c.clientWidth || 300));
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = Math.min(1.5, window.devicePixelRatio || 1);
       c.width = Math.round(w * dpr);
       c.height = Math.round(height * dpr);
       const ctx = c.getContext('2d');
