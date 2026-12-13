@@ -1024,8 +1024,8 @@ export class BeachGame {
       const roll = 0.075 / Math.max(1, info.r);
       info.yaw = wrapAngle(info.yaw + info.spinY + vx * roll);
       info.pitch = wrapAngle(info.pitch + info.spinX + vy * roll);
-      info.spinY *= 0.997;
-      info.spinX *= 0.997;
+      info.spinY *= 0.999;
+      info.spinX *= 0.999;
     }
 
     this.processMerges();
