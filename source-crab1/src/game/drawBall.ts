@@ -28,6 +28,14 @@ interface BaseCell {
 
 // Геометрия долек не меняется от кадра к кадру: кэшируем её отдельно для каждого уровня.
 const geometryCache = new WeakMap<Tier, BaseCell[]>();
+const MAX_CELLS = 6 * LAT_SEGMENTS * LON_SEGMENTS;
+// drawBeachBall вызывается последовательно; общие scratch-буферы исключают
+// сотни краткоживущих объектов на каждый мяч и каждый кадр.
+const renderXs = new Float64Array(MAX_CELLS * 4);
+const renderYs = new Float64Array(MAX_CELLS * 4);
+const renderZs = new Float64Array(MAX_CELLS);
+const renderOrder: number[] = [];
+const renderSource: number[] = [];
 
 function getBaseCells(tier: Tier): BaseCell[] {
   const cached = geometryCache.get(tier);
@@ -151,10 +159,8 @@ export function drawBeachBall(
   // сотни временных объектов и массивов на каждом кадре.
   const baseCells = getBaseCells(tier);
   const cellCount = baseCells.length;
-  const xs = new Float64Array(cellCount * 4);
-  const ys = new Float64Array(cellCount * 4);
-  const zs = new Float64Array(cellCount);
-  const order: number[] = [];
+  renderOrder.length = 0;
+  renderSource.length = 0;
   let visible = 0;
   for (let i = 0; i < cellCount; i++) {
     const base = baseCells[i];
@@ -165,28 +171,27 @@ export function drawBeachBall(
     const z = (p0.z + p1.z + p2.z + p3.z) / 4;
     if (z < -0.12) continue;
     const k = visible * 4;
-    xs[k] = p0.x * r; ys[k] = p0.y * r;
-    xs[k + 1] = p1.x * r; ys[k + 1] = p1.y * r;
-    xs[k + 2] = p2.x * r; ys[k + 2] = p2.y * r;
-    xs[k + 3] = p3.x * r; ys[k + 3] = p3.y * r;
-    zs[visible] = z;
-    order.push(visible);
+    renderXs[k] = p0.x * r; renderYs[k] = p0.y * r;
+    renderXs[k + 1] = p1.x * r; renderYs[k + 1] = p1.y * r;
+    renderXs[k + 2] = p2.x * r; renderYs[k + 2] = p2.y * r;
+    renderXs[k + 3] = p3.x * r; renderYs[k + 3] = p3.y * r;
+    renderZs[visible] = z;
+    renderOrder.push(visible);
+    renderSource.push(i);
     visible++;
   }
 
   // Painter's algorithm: дальние ячейки рисуем первыми.
-  order.sort((a, b) => zs[a] - zs[b]);
-  for (const index of order) {
+  renderOrder.sort((a, b) => renderZs[a] - renderZs[b]);
+  for (const index of renderOrder) {
     const k = index * 4;
     ctx.beginPath();
-    ctx.moveTo(xs[k], ys[k]);
-    ctx.lineTo(xs[k + 1], ys[k + 1]);
-    ctx.lineTo(xs[k + 2], ys[k + 2]);
-    ctx.lineTo(xs[k + 3], ys[k + 3]);
+    ctx.moveTo(renderXs[k], renderYs[k]);
+    ctx.lineTo(renderXs[k + 1], renderYs[k + 1]);
+    ctx.lineTo(renderXs[k + 2], renderYs[k + 2]);
+    ctx.lineTo(renderXs[k + 3], renderYs[k + 3]);
     ctx.closePath();
-    ctx.fillStyle = baseCells[0].color;
-    // Цвет определяется исходной ячейкой; индекс сортировки сохраняет её номер.
-    ctx.fillStyle = baseCells[index].color;
+    ctx.fillStyle = baseCells[renderSource[index]].color;
     ctx.fill();
   }
 
