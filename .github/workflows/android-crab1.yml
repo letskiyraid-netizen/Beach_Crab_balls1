@@ -144,6 +144,30 @@ jobs:
           (adaptive / "ic_launcher_round.xml").write_text(xml, encoding="utf-8")
           PY
 
+      - name: Set Android version code
+        working-directory: source-crab1
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          gradle = Path("android/app/build.gradle")
+          content = gradle.read_text()
+          content, count = re.subn(
+              r'(?m)^(\\s*versionCode\\s+)\\d+',
+              lambda match: match.group(1) + os.environ["VERSION_CODE"],
+              content,
+              count=1
+          )
+          if count != 1:
+              raise SystemExit("Could not find versionCode in app/build.gradle")
+          gradle.write_text(content)
+          print("Android versionCode set to", os.environ["VERSION_CODE"])
+          PY
+
       - name: Build APK
         working-directory: source-crab1
         run: |
