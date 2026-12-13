@@ -157,7 +157,7 @@ jobs:
           gradle = Path("android/app/build.gradle")
           content = gradle.read_text()
           content, count = re.subn(
-              r'(?m)^\s*versionCode\s+\d+',
+              r'(?m)^(\s*versionCode\s*(?:=\s*)?)\d+',
               lambda match: match.group(1) + os.environ["VERSION_CODE"],
               content,
               count=1
