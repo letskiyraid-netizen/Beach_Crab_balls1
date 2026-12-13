@@ -18,6 +18,48 @@ interface Cell {
   color: string;
 }
 
+interface BaseCell {
+  p0: Vec3;
+  p1: Vec3;
+  p2: Vec3;
+  p3: Vec3;
+  color: string;
+}
+
+// Геометрия долек не меняется от кадра к кадру: кэшируем её отдельно для каждого уровня.
+const geometryCache = new WeakMap<Tier, BaseCell[]>();
+
+function getBaseCells(tier: Tier): BaseCell[] {
+  const cached = geometryCache.get(tier);
+  if (cached) return cached;
+
+  const cells: BaseCell[] = [];
+  for (let gore = 0; gore < 6; gore++) {
+    const lon0 = tier.phase + gore * SEC + SEAM;
+    const lon1 = tier.phase + (gore + 1) * SEC - SEAM;
+    const color = tier.panels[gore];
+    for (let iy = 0; iy < LAT_SEGMENTS; iy++) {
+      const lat0 = clampLat(-HALF + (iy / LAT_SEGMENTS) * Math.PI);
+      const lat1 = clampLat(-HALF + ((iy + 1) / LAT_SEGMENTS) * Math.PI);
+      for (let ix = 0; ix < LON_SEGMENTS; ix++) {
+        const a0 = lon0 + ((lon1 - lon0) * ix) / LON_SEGMENTS;
+        const a1 = lon0 + ((lon1 - lon0) * (ix + 1)) / LON_SEGMENTS;
+        const epsLat = 0.018;
+        const epsLon = 0.008;
+        cells.push({
+          p0: spherePoint(clampLat(lat0 - epsLat), a0 - epsLon),
+          p1: spherePoint(clampLat(lat0 - epsLat), a1 + epsLon),
+          p2: spherePoint(clampLat(lat1 + epsLat), a1 + epsLon),
+          p3: spherePoint(clampLat(lat1 + epsLat), a0 - epsLon),
+          color,
+        });
+      }
+    }
+  }
+  geometryCache.set(tier, cells);
+  return cells;
+}
+
 const clampLat = (v: number) => Math.max(-HALF, Math.min(HALF, v));
 
 /** Точка на сфере: широта lat, долгота lon. */
@@ -26,10 +68,7 @@ function spherePoint(lat: number, lon: number): Vec3 {
   return { x: c * Math.sin(lon), y: Math.sin(lat), z: c * Math.cos(lon) };
 }
 
-/**
- * Поворот точки: yaw (вертикальная ось) → pitch (горизонтальная ось) → roll (ось экрана).
- * Именно yaw и pitch дают движение «в глубину», которого не было у плоского диска.
- */
+/** * Поворот точки: yaw (вертикальная ось) → pitch (горизонтальная ось) → roll (ось экрана). * Именно yaw и pitch дают движение «в глубину», которого не было у плоского диска. */
 function rotatePoint(p: Vec3, cy: number, sy: number, cp: number, sp: number, cr: number, sr: number): Vec3 {
   // yaw вокруг Y
   const x1 = cy * p.x + sy * p.z;
@@ -47,29 +86,8 @@ function rotatePoint(p: Vec3, cy: number, sy: number, cp: number, sp: number, cr
   };
 }
 
-/**
- * Рисует пляжный мяч как настоящую сферу.
- *
- * Поверхность разбита на маленькие ячейки. Каждая ячейка проектируется на экран,
- * сортируется по глубине и закрашивается цветом своей дольки. Поэтому при вращении
- * дольки не просто крутятся диском, а приближаются, удаляются и меняют форму.
- * Свет и блик остаются на месте — это окончательно выдаёт объём.
- *
- * angle — физический угол качения из matter-js.
- * yaw/pitch — дополнительный объёмный наклон, который обновляется от скорости мяча.
- */
-export function drawBeachBall(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  r: number,
-  angle: number,
-  tier: Tier,
-  alpha = 1,
-  scale = 1,
-  yaw = 0.35,
-  pitch = -0.12,
-): void {
+/** * Рисует пляжный мяч как настоящую сферу. * * Поверхность разбита на маленькие ячейки. Каждая ячейка проектируется на экран, * сортируется по глубине и закрашивается цветом своей дольки. Поэтому при вращении * дольки не просто крутятся диском, а приближаются, удаляются и меняют форму. * Свет и блик остаются на месте — это окончательно выдаёт объём. * * angle — физический угол качения из matter-js. * yaw/pitch — дополнительный объёмный наклон, который обновляется от скорости мяча. */
+export function drawBeachBall( ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, angle: number, tier: Tier, alpha = 1, scale = 1, yaw = 0.35, pitch = -0.12, ): void {
   if (r < 0.5) return;
   const s = Math.max(0.05, scale);
   const cyaw = Math.cos(yaw);
@@ -79,8 +97,8 @@ export function drawBeachBall(
   const croll = Math.cos(angle);
   const sroll = Math.sin(angle);
 
-  const project = (lat: number, lon: number): Vec3 => {
-    const p = rotatePoint(spherePoint(lat, lon), cyaw, syaw, cpitch, spitch, croll, sroll);
+  const project = (point: Vec3): Vec3 => {
+    const p = rotatePoint(point, cyaw, syaw, cpitch, spitch, croll, sroll);
     // Без зеркалирования по вертикали: ось Y экрана направлена вниз, как в canvas,
     // поэтому положительный угол тела рисуется по часовой — туда же, куда толкает трение.
     return { x: p.x * r, y: p.y * r, z: p.z };
@@ -106,31 +124,15 @@ export function drawBeachBall(
   ctx.fillRect(-r, -r, r * 2, r * 2);
 
   const cells: Cell[] = [];
-  for (let gore = 0; gore < 6; gore++) {
-    const lon0 = tier.phase + gore * SEC + SEAM;
-    const lon1 = tier.phase + (gore + 1) * SEC - SEAM;
-    const color = tier.panels[gore];
-
-    for (let iy = 0; iy < LAT_SEGMENTS; iy++) {
-      const lat0 = clampLat(-HALF + (iy / LAT_SEGMENTS) * Math.PI);
-      const lat1 = clampLat(-HALF + ((iy + 1) / LAT_SEGMENTS) * Math.PI);
-      for (let ix = 0; ix < LON_SEGMENTS; ix++) {
-        const a0 = lon0 + ((lon1 - lon0) * ix) / LON_SEGMENTS;
-        const a1 = lon0 + ((lon1 - lon0) * (ix + 1)) / LON_SEGMENTS;
-        // Небольшое перекрытие соседних ячеек убирает тёмные щели от антиалиасинга.
-        // Без него на сфере была видна сетка разбиения, а не только швы между дольками.
-        const epsLat = 0.018;
-        const epsLon = 0.008;
-        const p0 = project(clampLat(lat0 - epsLat), a0 - epsLon);
-        const p1 = project(clampLat(lat0 - epsLat), a1 + epsLon);
-        const p2 = project(clampLat(lat1 + epsLat), a1 + epsLon);
-        const p3 = project(clampLat(lat1 + epsLat), a0 - epsLon);
-        const z = (p0.z + p1.z + p2.z + p3.z) / 4;
-        // Полностью задние ячейки не видны — не тратим на них отрисовку.
-        if (z < -0.12) continue;
-        cells.push({ points: [p0, p1, p2, p3], z, color });
-      }
-    }
+  for (const base of getBaseCells(tier)) {
+    const p0 = project(base.p0);
+    const p1 = project(base.p1);
+    const p2 = project(base.p2);
+    const p3 = project(base.p3);
+    const z = (p0.z + p1.z + p2.z + p3.z) / 4;
+    // Полностью задние ячейки не видны — не тратим на них отрисовку.
+    if (z < -0.12) continue;
+    cells.push({ points: [p0, p1, p2, p3], z, color: base.color });
   }
 
   // Painter's algorithm: дальние ячейки рисуем первыми.
@@ -195,17 +197,8 @@ export function drawBeachBall(
   ctx.restore();
 }
 
-/**
- * Один горизонтальный ряд всех уровней.
- * Открытые мячи яркие и обведены рамкой, последний открытый — коралловой,
- * закрытые — приглушённые и с маленьким замком.
- */
-export function drawChain(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  maxTier: number,
-): void {
+/** * Один горизонтальный ряд всех уровней. * Открытые мячи яркие и обведены рамкой, последний открытый — коралловой, * закрытые — приглушённые и с маленьким замком. */
+export function drawChain( ctx: CanvasRenderingContext2D, w: number, h: number, maxTier: number, ): void {
   const n = TIERS.length;
   const gap = Math.max(2, Math.min(5, w * 0.012));
   // Все мячи одного размера и строго в одну линию — ряд никогда не переносится.
