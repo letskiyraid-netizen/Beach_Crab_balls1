@@ -49,6 +49,14 @@ export default function Game() {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [story, setStory] = useState(false);
   const [collection, setCollection] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingDuration] = useState(() => 1700 + Math.floor(Math.random() * 2300));
+  const [loadingScene] = useState(() => Math.floor(Math.random() * 3));
+  const loadingMessages = [
+    'Краб готовит пляж к игре…',
+    'Мячи собираются на старт…',
+    'Чайка проверяет бассейн…',
+  ];
   const resumeAfterStory = useRef(false);
   const resumeAfterCollection = useRef(false);
 
@@ -59,7 +67,9 @@ export default function Game() {
     gameRef.current = game;
     const unsubscribe = game.subscribe(() => setSnap(game.getSnapshot()));
     setSnap(game.getSnapshot());
+    const splashTimer = window.setTimeout(() => setLoading(false), loadingDuration);
     return () => {
+      window.clearTimeout(splashTimer);
       unsubscribe();
       game.destroy();
       gameRef.current = null;
@@ -112,7 +122,29 @@ export default function Game() {
         aria-label="Игровое поле: надувной бассейн с мячами"
       />
 
-      {snap && g && (
+      {loading && (
+        <div className={`game-splash splash-scene-${loadingScene}`} role="status" aria-label="Загрузка игры">
+          <div className="splash-sun" />
+          <div className="splash-cloud splash-cloud-one" />
+          <div className="splash-cloud splash-cloud-two" />
+          <div className="splash-brand">BEACH CRAB BALLS</div>
+          <div className="splash-subtitle">Пляжное приключение начинается!</div>
+          <div className="splash-illustration" aria-hidden="true">
+            <span className="splash-palm">🌴</span>
+            <span className="splash-crab">🦀</span>
+            <span className="splash-ball splash-ball-one">⚽</span>
+            <span className="splash-ball splash-ball-two">🏖️</span>
+            <span className="splash-shell">🐚</span>
+          </div>
+          <div className="splash-message">{loadingMessages[loadingScene]}</div>
+          <div className="splash-progress">
+            <div className="splash-progress-fill" style={{ animationDuration: `${loadingDuration}ms` }} />
+          </div>
+          <div className="splash-dots"><span /><span /><span /></div>
+        </div>
+      )}
+
+      {snap && g && !loading && (
         <>
           <Hud
             snap={snap}
