@@ -7,10 +7,10 @@ export const STEP = 1000 / 60;
 export const MAX_SPEED = 28;
 
 const BALL_OPTIONS: Matter.IBodyDefinition = {
-  restitution: 0.12,
-  friction: 0.14,
-  frictionStatic: 0.6,
-  frictionAir: 0.0035,
+  restitution: 0.42,
+  friction: 0.07,
+  frictionStatic: 0.3,
+  frictionAir: 0.0018,
   density: 0.0015,
   label: 'ball',
 };
