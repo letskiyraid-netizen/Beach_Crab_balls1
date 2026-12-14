@@ -1020,6 +1020,16 @@ export class BeachGame {
       if (info.grace > 0) info.grace = Math.max(0, info.grace - STEP);
       const vx = info.body.velocity.x;
       const vy = info.body.velocity.y;
+      const speed = Math.hypot(vx, vy);
+
+      // Когда физическое движение практически прекратилось, останавливаем
+      // и визуальное вращение: остаточный spin не должен крутить лежащий мяч.
+      if (speed < 0.12) {
+        info.spinY = 0;
+        info.spinX = 0;
+        continue;
+      }
+
       // Скорость даёт качение, а затухающая угловая скорость — инерцию после удара.
       const roll = 0.075 / Math.max(1, info.r);
       info.yaw = wrapAngle(info.yaw + info.spinY + vx * roll);
