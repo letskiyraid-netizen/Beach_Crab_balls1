@@ -21,7 +21,7 @@ interface BaseCell {
 }
 
 // Геометрия долек не меняется от кадра к кадру: кэшируем её отдельно для каждого уровня.
-const geometryCache = new WeakMap<Tier, BaseCell[]>();
+const geometryCache = new WeakMap<Tier, Map<number, BaseCell[]>>();
 const MAX_CELLS = 6 * LAT_SEGMENTS * LON_SEGMENTS;
 // drawBeachBall вызывается последовательно; общие scratch-буферы исключают
 // сотни краткоживущих объектов на каждый мяч и каждый кадр.
@@ -31,8 +31,13 @@ const renderZs = new Float64Array(MAX_CELLS);
 const renderOrder: number[] = [];
 const renderSource: number[] = [];
 
-function getBaseCells(tier: Tier): BaseCell[] {
-  const cached = geometryCache.get(tier);
+function getBaseCells(tier: Tier, segments: number): BaseCell[] {
+  let variants = geometryCache.get(tier);
+  if (!variants) {
+    variants = new Map<number, BaseCell[]>();
+    geometryCache.set(tier, variants);
+  }
+  const cached = variants.get(segments);
   if (cached) return cached;
 
   const cells: BaseCell[] = [];
@@ -40,9 +45,9 @@ function getBaseCells(tier: Tier): BaseCell[] {
     const lon0 = tier.phase + gore * SEC + SEAM;
     const lon1 = tier.phase + (gore + 1) * SEC - SEAM;
     const color = tier.panels[gore];
-    for (let iy = 0; iy < LAT_SEGMENTS; iy++) {
-      const lat0 = clampLat(-HALF + (iy / LAT_SEGMENTS) * Math.PI);
-      const lat1 = clampLat(-HALF + ((iy + 1) / LAT_SEGMENTS) * Math.PI);
+    for (let iy = 0; iy < segments; iy++) {
+      const lat0 = clampLat(-HALF + (iy / segments) * Math.PI);
+      const lat1 = clampLat(-HALF + ((iy + 1) / segments) * Math.PI);
       for (let ix = 0; ix < LON_SEGMENTS; ix++) {
         const a0 = lon0 + ((lon1 - lon0) * ix) / LON_SEGMENTS;
         const a1 = lon0 + ((lon1 - lon0) * (ix + 1)) / LON_SEGMENTS;
@@ -58,7 +63,7 @@ function getBaseCells(tier: Tier): BaseCell[] {
       }
     }
   }
-  geometryCache.set(tier, cells);
+  variants.set(segments, cells);
   return cells;
 }
 
@@ -135,6 +140,7 @@ export function drawBeachBall(
   scale = 1,
   yaw = 0.35,
   pitch = -0.12,
+  detailSegments = LAT_SEGMENTS,
 ): void {
   if (r < 0.5) return;
   const s = Math.max(0.05, scale);
@@ -173,7 +179,8 @@ export function drawBeachBall(
 
   // Переиспользуем буферы между вызовами: каждый мяч больше не создаёт
   // сотни временных объектов и массивов на каждом кадре.
-  const baseCells = getBaseCells(tier);
+  const segments = Math.max(6, Math.min(LAT_SEGMENTS, Math.round(detailSegments)));
+  const baseCells = getBaseCells(tier, segments);
   const cellCount = baseCells.length;
   renderOrder.length = 0;
   renderSource.length = 0;
