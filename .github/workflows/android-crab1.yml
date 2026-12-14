@@ -168,6 +168,27 @@ jobs:
           print("Android versionCode set to", os.environ["VERSION_CODE"])
           PY
 
+      - name: Set Android version name
+        working-directory: source-crab1
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          gradle = Path("android/app/build.gradle")
+          content = gradle.read_text()
+          content, count = re.subn(
+              r'(?m)^(\\s*versionName\\s*(?:=\\s*)?)[\\"\\'][^\\"\\']*[\\"\\']',
+              lambda match: match.group(1) + '"1.1.0"',
+              content,
+              count=1
+          )
+          if count != 1:
+              raise SystemExit("Could not find versionName in app/build.gradle")
+          gradle.write_text(content)
+          print("Android versionName set to 1.1.0")
+          PY
+
       - name: Build APK
         working-directory: source-crab1
         run: |
