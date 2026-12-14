@@ -179,14 +179,14 @@ jobs:
           content = gradle.read_text()
           content, count = re.subn(
               r'(?m)^(\s*versionName\s*(?:=\s*)?)["\'][^"\']*["\']',
-              lambda match: match.group(1) + '"1.2.0"',
+              lambda match: match.group(1) + '"1.2.1"',
               content,
               count=1
           )
           if count != 1:
               raise SystemExit("Could not find versionName in app/build.gradle")
           gradle.write_text(content)
-          print("Android versionName set to 1.2.0")
+          print("Android versionName set to 1.2.1")
           PY
 
       - name: Build APK
