@@ -114,13 +114,15 @@ const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
- * В плотной партии уменьшаем только детализацию маленьких мячей.
- * Первые 18 мячей рисуются без изменений; физика и размеры не затрагиваются.
+ * Адаптивная детализация объёмных мячей.
+ * Пока бассейн свободен, сохраняем исходное качество; при плотной партии
+ * уменьшаем только число полигонов, не меняя размеры, цвета и физику.
  */
 function ballDetailSegments(ballCount: number, radius: number): number {
   if (ballCount <= 18) return 14;
   if (ballCount <= 32) return radius <= 28 ? 8 : radius <= 58 ? 10 : 12;
-  return radius <= 28 ? 6 : radius <= 58 ? 8 : 10;
+  if (ballCount <= 48) return radius <= 28 ? 5 : radius <= 58 ? 6 : 8;
+  return radius <= 28 ? 4 : radius <= 58 ? 5 : 6;
 }
 
 /**
@@ -176,6 +178,10 @@ export class BeachGame {
   private dangerCooldown = 0;
 
   private pool: HTMLCanvasElement | null = null;
+  /** Фон и статичный бассейн кэшируются отдельно; фон обновляется с частотой 30 Гц. */
+  private backgroundCanvas: HTMLCanvasElement | null = null;
+  private backgroundDirty = true;
+  private backgroundFrame = 0;
   private raf = 0;
   private lastTs = 0;
   private acc = 0;
@@ -531,6 +537,7 @@ export class BeachGame {
 
     this.rebuildWalls();
     this.pool = renderPool(L);
+    this.backgroundDirty = true;
     this.crabX = clamp(this.crabX, L.boxLeft + 56, L.boxRight - 56);
     if (this.status === 'menu') this.aimX = L.W / 2;
     else this.aimX += dx; // сохраняем положение прицела относительно бассейна при повороте
@@ -1132,21 +1139,43 @@ export class BeachGame {
     const { ctx, layout: L } = this;
     const s = L.scale * L.dpr;
 
+    // Фон (градиенты, облака, море, песок и статичный бассейн) рисуется
+    // во внеэкранный холст через кадр. Игровое поле и мячи остаются 60 Гц.
+    let background = this.backgroundCanvas;
+    if (!background) {
+      background = document.createElement('canvas');
+      this.backgroundCanvas = background;
+      this.backgroundDirty = true;
+    }
+    if (background.width !== this.canvas.width || background.height !== this.canvas.height) {
+      background.width = this.canvas.width;
+      background.height = this.canvas.height;
+      this.backgroundDirty = true;
+    }
+    if (this.backgroundDirty || this.backgroundFrame % 2 === 0) {
+      const bg = background.getContext('2d');
+      if (bg) {
+        bg.setTransform(1, 0, 0, 1, 0, 0);
+        bg.clearRect(0, 0, background.width, background.height);
+        bg.setTransform(s, 0, 0, s, 0, 0);
+        drawBackground(bg, L, this.time);
+        if (this.pool) {
+          const r = poolRect(L);
+          bg.drawImage(this.pool, r.x, r.y, r.w, r.h);
+        }
+        this.backgroundDirty = false;
+      }
+    }
+    this.backgroundFrame++;
+
+    const shakeX = this.shake > 0.2 ? (Math.random() - 0.5) * this.shake : 0;
+    const shakeY = this.shake > 0.2 ? (Math.random() - 0.5) * this.shake : 0;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    ctx.setTransform(s, 0, 0, s, 0, 0);
+    if (background) ctx.drawImage(background, shakeX * s, shakeY * s);
+    ctx.setTransform(s, 0, 0, s, shakeX * s, shakeY * s);
     ctx.save();
-    if (this.shake > 0.2) {
-      ctx.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
-    }
-
-    drawBackground(ctx, L, this.time);
-
-    if (this.pool) {
-      const r = poolRect(L);
-      ctx.drawImage(this.pool, r.x, r.y, r.w, r.h);
-    }
 
     drawDangerLine(ctx, L, this.danger, this.time);
     drawCrab(ctx, this.crabX, L.H - 20, this.time, this.crabExcite);
