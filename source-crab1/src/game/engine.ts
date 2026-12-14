@@ -114,6 +114,16 @@ const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
+ * В плотной партии уменьшаем только детализацию маленьких мячей.
+ * Первые 18 мячей рисуются без изменений; физика и размеры не затрагиваются.
+ */
+function ballDetailSegments(ballCount: number, radius: number): number {
+  if (ballCount <= 18) return 14;
+  if (ballCount <= 32) return radius <= 28 ? 8 : radius <= 58 ? 10 : 12;
+  return radius <= 28 ? 6 : radius <= 58 ? 8 : 10;
+}
+
+/**
  * Сама игра: физика, правила, ввод и отрисовка.
  * React только читает снимки состояния и вызывает start / pause / resume.
  */
@@ -1161,6 +1171,7 @@ export class BeachGame {
         Math.max(0.05, pop),
         info.yaw,
         info.pitch,
+        ballDetailSegments(ordered.length, info.r),
       );
       if (info.over > 0) {
         // кольцо-отсчёт: заполняется, пока мяч торчит над линией
@@ -1264,7 +1275,7 @@ export class BeachGame {
     // Мяч в лапах слегка покачивается в глубине, даже когда игра ждёт броска.
     const yaw = 0.35 + Math.sin(this.time * 0.0013) * 0.2;
     const pitch = -0.12 + Math.cos(this.time * 0.001) * 0.08;
-    drawBeachBall(ctx, x, y, r, 0, tier, 1, pop, yaw, pitch);
+    drawBeachBall(ctx, x, y, r, 0, tier, 1, pop, yaw, pitch, ballDetailSegments(this.balls.size, r));
     drawGull(ctx, x, y - r - 24, this.time, this.gullLift, true);
   }
 
