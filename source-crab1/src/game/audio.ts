@@ -81,7 +81,7 @@ export class GameAudio {
         this.master.gain.value = this.muted ? 0 : 1;
         this.master.connect(ctx.destination);
         this.sfx = ctx.createGain();
-        this.sfx.gain.value = 1.0;
+        this.sfx.gain.value = this.sfxVolume / 100;
         this.sfx.connect(this.master);
         this.background = ctx.createGain();
         this.background.gain.value = this.backgroundVolume / 100;
