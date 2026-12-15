@@ -192,8 +192,11 @@ export function drawBeachBall(
     const z1 = rotateAndStore(base.p1, cyaw, syaw, cpitch, spitch, croll, sroll, r, k + 1);
     const z2 = rotateAndStore(base.p2, cyaw, syaw, cpitch, spitch, croll, sroll, r, k + 2);
     const z3 = rotateAndStore(base.p3, cyaw, syaw, cpitch, spitch, croll, sroll, r, k + 3);
+    // Keep every surface cell that touches the visible hemisphere.
+    // Culling by the cell's average depth cuts off partially visible cells
+    // near the silhouette, exposing the dark backing inside the circular edge.
+    if (Math.max(z0, z1, z2, z3) <= 0) continue;
     const z = (z0 + z1 + z2 + z3) / 4;
-    if (z < -0.12) continue;
     renderZs[visible] = z;
     renderOrder.push(visible);
     renderSource.push(i);
@@ -260,7 +263,7 @@ export function drawBeachBall(
   ctx.beginPath();
   ctx.arc(cx, cy, r * s, 0, TAU);
   ctx.strokeStyle = 'rgba(30,45,80,0.38)';
-  ctx.lineWidth = Math.max(1, r * 0.03);
+  ctx.lineWidth = Math.max(0.7, r * 0.019);
   ctx.stroke();
   ctx.restore();
 }
