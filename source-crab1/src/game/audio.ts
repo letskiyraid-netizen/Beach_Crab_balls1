@@ -43,6 +43,8 @@ const ARP = [0, 1, 2, 3, 2, 1, 2, 1];
 const BPM = 92;
 const EIGHTH = 60 / BPM / 2;
 
+export type AmbientMode = 'original' | 'surf-gulls' | 'waves' | 'breeze' | 'off';
+
 export class GameAudio {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -53,6 +55,11 @@ export class GameAudio {
   private nextTime = 0;
   private stepIdx = 0;
   private lastBounce = 0;
+  private ambientGain: GainNode | null = null;
+  private ambientSource: AudioBufferSourceNode | null = null;
+  private ambientLfo: OscillatorNode | null = null;
+  private ambientTimer: number | null = null;
+  ambientMode: AmbientMode = 'original';
 
   muted = false;
   musicOn = true;
@@ -102,6 +109,7 @@ export class GameAudio {
 
   dispose(): void {
     this.stopMusic();
+    this.stopAmbient();
     if (this.ctx) {
       void this.ctx.close().catch(() => undefined);
       this.ctx = null;
@@ -183,6 +191,12 @@ export class GameAudio {
     });
   }
 
+  setAmbientMode(mode: AmbientMode): void {
+    if (this.ambientMode === mode) return;
+    this.ambientMode = mode;
+    if (this.ctx) this.startAmbient();
+  }
+
   /* ---------- музыка ---------- */
 
   startMusic(): void {
@@ -221,29 +235,91 @@ export class GameAudio {
 
   /* ---------- «прибой»: шум с медленной волной громкости ---------- */
 
+  private stopAmbient(): void {
+    if (this.ambientTimer !== null) {
+      window.clearInterval(this.ambientTimer);
+      this.ambientTimer = null;
+    }
+    try { this.ambientSource?.stop(); } catch { /* already stopped */ }
+    try { this.ambientLfo?.stop(); } catch { /* already stopped */ }
+    this.ambientSource?.disconnect();
+    this.ambientLfo?.disconnect();
+    this.ambientGain?.disconnect();
+    this.ambientSource = null;
+    this.ambientLfo = null;
+    this.ambientGain = null;
+  }
+
+  /** Фоновая атмосфера отделена от игровых эффектов и мелодии. */
   private startAmbient(): void {
     const ctx = this.ctx;
     if (!ctx || !this.master || !this.noise) return;
+    this.stopAmbient();
+    if (this.ambientMode === 'off') return;
+
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
     src.loop = true;
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 520;
+    const filter = ctx.createBiquadFilter();
+    filter.type = this.ambientMode === 'breeze' ? 'highpass' : 'lowpass';
+    filter.frequency.value = this.ambientMode === 'breeze' ? 850 : this.ambientMode === 'original' ? 520 : 680;
     const g = ctx.createGain();
-    g.gain.value = 0.05;
+    const level = this.ambientMode === 'original' ? 0.035 : this.ambientMode === 'breeze' ? 0.018 : 0.045;
+    g.gain.value = level;
     const lfo = ctx.createOscillator();
     lfo.type = 'sine';
-    lfo.frequency.value = 0.09;
+    lfo.frequency.value = this.ambientMode === 'breeze' ? 0.035 : 0.075;
     const lfoGain = ctx.createGain();
-    lfoGain.gain.value = 0.035;
+    lfoGain.gain.value = this.ambientMode === 'breeze' ? 0.008 : 0.032;
     lfo.connect(lfoGain);
     lfoGain.connect(g.gain);
-    src.connect(lp);
-    lp.connect(g);
+    src.connect(filter);
+    filter.connect(g);
     g.connect(this.master);
     src.start();
     lfo.start();
+    this.ambientSource = src;
+    this.ambientLfo = lfo;
+    this.ambientGain = g;
+
+    if (this.ambientMode === 'surf-gulls' || this.ambientMode === 'breeze') {
+      const interval = this.ambientMode === 'surf-gulls' ? 6200 : 10500;
+      this.ambientTimer = window.setInterval(() => this.playGullCall(), interval);
+      window.setTimeout(() => this.playGullCall(), 1800);
+    }
+  }
+
+  /** Чайка создаётся Web Audio синтезом; короткие редкие крики не перекрывают игру. */
+  private playGullCall(): void {
+    const ctx = this.ctx;
+    const dest = this.master;
+    if (!ctx || !dest || this.muted || document.hidden) return;
+    const now = ctx.currentTime;
+    const call = (offset: number, start: number, end: number, duration: number, volume: number) => {
+      try {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const filter = ctx.createBiquadFilter();
+        osc.type = 'sine';
+        filter.type = 'bandpass';
+        filter.frequency.value = 1250;
+        filter.Q.value = 1.4;
+        osc.frequency.setValueAtTime(start, now + offset);
+        osc.frequency.exponentialRampToValueAtTime(end, now + offset + duration * 0.55);
+        osc.frequency.exponentialRampToValueAtTime(start * 0.92, now + offset + duration);
+        gain.gain.setValueAtTime(0.0001, now + offset);
+        gain.gain.linearRampToValueAtTime(volume, now + offset + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + duration);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(dest);
+        osc.start(now + offset);
+        osc.stop(now + offset + duration + 0.02);
+      } catch { /* audio is optional */ }
+    };
+    call(0, 980, 1450, 0.34, 0.035);
+    call(0.42, 1250, 820, 0.42, 0.028);
+    if (this.ambientMode === 'surf-gulls') call(1.05, 900, 1320, 0.3, 0.022);
   }
 
   /* ---------- строительные блоки ---------- */
