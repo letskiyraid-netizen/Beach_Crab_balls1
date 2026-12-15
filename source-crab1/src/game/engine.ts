@@ -387,7 +387,11 @@ export class BeachGame {
   setAmbient(mode: AmbientMode): void {
     this.audio.unlock();
     this.audio.setAmbientMode(mode);
-    writeSave({ ambient: mode });
+    if (mode === 'off' && this.audio.musicOn) {
+      this.audio.musicOn = false;
+      this.audio.stopMusic();
+    }
+    writeSave({ ambient: mode, music: this.audio.musicOn });
     this.emit();
   }
 
