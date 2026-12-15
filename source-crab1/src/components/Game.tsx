@@ -179,6 +179,7 @@ export default function Game() {
               onMenu={() => g.toMenu()}
               onMute={() => g.toggleMute()}
               onMusic={(on) => g.setMusic(on)}
+              onAmbient={(mode) => g.setAmbient(mode)}
               onStory={openStory}
               onCollection={openCollection}
             />
