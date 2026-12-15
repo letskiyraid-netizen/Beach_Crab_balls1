@@ -276,11 +276,11 @@ function AmbientChoice({
   onClick: () => void;
 }) {
   const labels: Record<AmbientMode, string> = {
-    original: 'Текущий звук',
+    original: 'Как сейчас',
     'surf-gulls': 'Прибой + чайки',
     waves: 'Только волны',
     breeze: 'Морской бриз',
-    off: 'Без фона',
+    off: 'Только эффекты',
   };
   return (
     <button
