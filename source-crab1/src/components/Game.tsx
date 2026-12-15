@@ -180,6 +180,8 @@ export default function Game() {
               onMute={() => g.toggleMute()}
               onMusic={(on) => g.setMusic(on)}
               onAmbient={(mode) => g.setAmbient(mode)}
+              onSfxVolume={(value) => g.setSfxVolume(value)}
+              onBackgroundVolume={(value) => g.setBackgroundVolume(value)}
               onStory={openStory}
               onCollection={openCollection}
             />
