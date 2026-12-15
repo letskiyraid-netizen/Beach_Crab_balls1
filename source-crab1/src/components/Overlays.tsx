@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Snapshot } from '../game/engine';
+import type { AmbientMode } from '../game/audio';
 import { tierOf } from '../game/tiers';
 import { cn } from '../utils/cn';
 import { BallCanvas, TierChain } from './BallCanvas';
@@ -265,6 +266,39 @@ export function ResumeOverlay({
   );
 }
 
+function AmbientChoice({
+  value,
+  selected,
+  onClick,
+}: {
+  value: AmbientMode;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  const labels: Record<AmbientMode, string> = {
+    original: 'Как сейчас',
+    'surf-gulls': 'Прибой + чайки',
+    waves: 'Только волны',
+    breeze: 'Морской бриз',
+    off: 'Только эффекты',
+  };
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={cn(
+        'min-h-10 rounded-xl border px-2 py-2 text-[12px] font-extrabold transition active:scale-[0.97]',
+        selected
+          ? 'border-[#e9b96a] bg-[#fff0cf] text-ink shadow-inner'
+          : 'border-[#e3dccb] bg-[#f6f1e6] text-[#718092]',
+      )}
+    >
+      {labels[value]}
+    </button>
+  );
+}
+
 /* ------------------------- Пауза ------------------------- */
 
 export function PauseOverlay({
@@ -274,6 +308,7 @@ export function PauseOverlay({
   onMenu,
   onMute,
   onMusic,
+  onAmbient,
   onStory,
   onCollection,
 }: {
@@ -283,6 +318,7 @@ export function PauseOverlay({
   onMenu: () => void;
   onMute: () => void;
   onMusic: (on: boolean) => void;
+  onAmbient: (mode: AmbientMode) => void;
   onStory: () => void;
   onCollection: () => void;
 }) {
@@ -316,6 +352,20 @@ export function PauseOverlay({
           onClick={onMute}
         />
         <ToggleChip active={snap.music} label="Музыка" icon={<Music size={16} />} onClick={() => onMusic(!snap.music)} />
+      </div>
+
+      <div className="mt-4 text-left">
+        <div className="mb-2 text-[12px] font-extrabold uppercase tracking-wider text-ink-soft">Фоновое сопровождение</div>
+        <div className="grid grid-cols-2 gap-2">
+          {(['original', 'surf-gulls', 'waves', 'breeze', 'off'] as AmbientMode[]).map((mode) => (
+            <AmbientChoice
+              key={mode}
+              value={mode}
+              selected={snap.ambient === mode}
+              onClick={() => onAmbient(mode)}
+            />
+          ))}
+        </div>
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-2">

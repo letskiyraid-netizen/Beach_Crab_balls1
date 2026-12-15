@@ -1,5 +1,5 @@
 import Matter from 'matter-js';
-import { GameAudio } from './audio';
+import { GameAudio, type AmbientMode } from './audio';
 import { drawBeachBall } from './drawBall';
 import { drawCrab, drawGull, drawSpeech } from './drawCritters';
 import { DANGER, FLOOD, GREETING, IDLE, RAINBOW, RECORD, UNLOCK, WELCOME_BACK, pick } from './phrases';
@@ -23,6 +23,7 @@ export interface Snapshot {
   drops: number;
   muted: boolean;
   music: boolean;
+  ambient: AmbientMode;
   crashed: boolean;
   hasSavedGame: boolean;
   savedScore: number;
@@ -203,6 +204,7 @@ export class BeachGame {
     this.unlocked = save.unlocked;
     this.audio.muted = save.muted;
     this.audio.musicOn = save.music;
+    this.audio.ambientMode = save.ambient;
     this.touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
     this.layout = computeLayout(390, 844, 1);
@@ -247,6 +249,7 @@ export class BeachGame {
       drops: this.drops,
       muted: this.audio.muted,
       music: this.audio.musicOn,
+      ambient: this.audio.ambientMode,
       crashed: this.crashed,
       hasSavedGame: this.hasSavedGame,
       savedScore: this.savedScore,
@@ -378,6 +381,17 @@ export class BeachGame {
     if (on) this.audio.startMusic();
     else this.audio.stopMusic();
     writeSave({ music: on });
+    this.emit();
+  }
+
+  setAmbient(mode: AmbientMode): void {
+    this.audio.unlock();
+    this.audio.setAmbientMode(mode);
+    if (mode === 'off' && this.audio.musicOn) {
+      this.audio.musicOn = false;
+      this.audio.stopMusic();
+    }
+    writeSave({ ambient: mode, music: this.audio.musicOn });
     this.emit();
   }
 
