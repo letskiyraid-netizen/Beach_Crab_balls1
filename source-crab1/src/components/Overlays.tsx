@@ -276,7 +276,6 @@ function AmbientChoice({
   onClick: () => void;
 }) {
   const labels: Record<AmbientMode, string> = {
-    original: 'Как сейчас',
     'surf-gulls': 'Прибой + чайки',
     waves: 'Только волны',
     breeze: 'Морской бриз',
@@ -309,6 +308,8 @@ export function PauseOverlay({
   onMute,
   onMusic,
   onAmbient,
+  onSfxVolume,
+  onBackgroundVolume,
   onStory,
   onCollection,
 }: {
@@ -319,6 +320,8 @@ export function PauseOverlay({
   onMute: () => void;
   onMusic: (on: boolean) => void;
   onAmbient: (mode: AmbientMode) => void;
+  onSfxVolume: (value: number) => void;
+  onBackgroundVolume: (value: number) => void;
   onStory: () => void;
   onCollection: () => void;
 }) {
@@ -354,10 +357,25 @@ export function PauseOverlay({
         <ToggleChip active={snap.music} label="Музыка" icon={<Music size={16} />} onClick={() => onMusic(!snap.music)} />
       </div>
 
+      <div className="mt-4 space-y-3 text-left">
+        <label className="block">
+          <span className="mb-1 flex items-center justify-between text-[12px] font-extrabold text-ink-soft">
+            <span>Игровые эффекты</span><span className="tabular-nums">{snap.sfxVolume}%</span>
+          </span>
+          <input aria-label="Громкость игровых эффектов" type="range" min="0" max="150" step="5" value={snap.sfxVolume} onChange={(e) => onSfxVolume(Number(e.target.value))} className="w-full accent-[#e5a43b]" />
+        </label>
+        <label className="block">
+          <span className="mb-1 flex items-center justify-between text-[12px] font-extrabold text-ink-soft">
+            <span>Музыка и сопровождение</span><span className="tabular-nums">{snap.backgroundVolume}%</span>
+          </span>
+          <input aria-label="Громкость музыки и фонового сопровождения" type="range" min="0" max="150" step="5" value={snap.backgroundVolume} onChange={(e) => onBackgroundVolume(Number(e.target.value))} className="w-full accent-[#e5a43b]" />
+        </label>
+      </div>
+
       <div className="mt-4 text-left">
         <div className="mb-2 text-[12px] font-extrabold uppercase tracking-wider text-ink-soft">Фоновое сопровождение</div>
         <div className="grid grid-cols-2 gap-2">
-          {(['original', 'surf-gulls', 'waves', 'breeze', 'off'] as AmbientMode[]).map((mode) => (
+          {(['surf-gulls', 'waves', 'breeze', 'off'] as AmbientMode[]).map((mode) => (
             <AmbientChoice
               key={mode}
               value={mode}
