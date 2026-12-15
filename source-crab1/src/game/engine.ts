@@ -24,6 +24,8 @@ export interface Snapshot {
   muted: boolean;
   music: boolean;
   ambient: AmbientMode;
+  sfxVolume: number;
+  backgroundVolume: number;
   crashed: boolean;
   hasSavedGame: boolean;
   savedScore: number;
@@ -205,6 +207,8 @@ export class BeachGame {
     this.audio.muted = save.muted;
     this.audio.musicOn = save.music;
     this.audio.ambientMode = save.ambient;
+    this.audio.sfxVolume = save.sfxVolume;
+    this.audio.backgroundVolume = save.backgroundVolume;
     this.touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
     this.layout = computeLayout(390, 844, 1);
@@ -250,6 +254,8 @@ export class BeachGame {
       muted: this.audio.muted,
       music: this.audio.musicOn,
       ambient: this.audio.ambientMode,
+      sfxVolume: this.audio.sfxVolume,
+      backgroundVolume: this.audio.backgroundVolume,
       crashed: this.crashed,
       hasSavedGame: this.hasSavedGame,
       savedScore: this.savedScore,
@@ -381,6 +387,20 @@ export class BeachGame {
     if (on) this.audio.startMusic();
     else this.audio.stopMusic();
     writeSave({ music: on });
+    this.emit();
+  }
+
+  setSfxVolume(value: number): void {
+    this.audio.unlock();
+    this.audio.setSfxVolume(value);
+    writeSave({ sfxVolume: this.audio.sfxVolume });
+    this.emit();
+  }
+
+  setBackgroundVolume(value: number): void {
+    this.audio.unlock();
+    this.audio.setBackgroundVolume(value);
+    writeSave({ backgroundVolume: this.audio.backgroundVolume });
     this.emit();
   }
 
