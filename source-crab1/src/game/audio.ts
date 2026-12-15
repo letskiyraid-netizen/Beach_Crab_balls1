@@ -61,7 +61,7 @@ export class GameAudio {
   private ambientLfo: OscillatorNode | null = null;
   private ambientTimer: number | null = null;
   ambientMode: AmbientMode = 'surf-gulls';
-  sfxVolume = 100;
+  sfxVolume = 115;
   backgroundVolume = 130;
 
   muted = false;
