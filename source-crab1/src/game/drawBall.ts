@@ -260,7 +260,7 @@ export function drawBeachBall(
   ctx.beginPath();
   ctx.arc(cx, cy, r * s, 0, TAU);
   ctx.strokeStyle = 'rgba(30,45,80,0.38)';
-  ctx.lineWidth = Math.max(1, r * 0.03);
+  ctx.lineWidth = Math.max(0.7, r * 0.019);
   ctx.stroke();
   ctx.restore();
 }
