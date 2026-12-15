@@ -2,13 +2,15 @@ const SETTINGS_KEY = 'beach-balls-save-v1';
 const SESSION_KEY = 'beach-balls-session-v1';
 const SESSION_VERSION = 1;
 
-export type AmbientMode = 'original' | 'surf-gulls' | 'waves' | 'breeze' | 'off';
+export type AmbientMode = 'surf-gulls' | 'waves' | 'breeze' | 'off';
 
 export interface SaveData {
   best: number;
   muted: boolean;
   music: boolean;
   ambient: AmbientMode;
+  sfxVolume: number;
+  backgroundVolume: number;
   /** Самый большой мяч, который игрок открыл за все партии. */
   unlocked: number;
 }
@@ -44,7 +46,7 @@ export interface SessionData {
   balls: SavedBall[];
 }
 
-const DEFAULTS: SaveData = { best: 0, muted: false, music: true, ambient: 'original', unlocked: 1 };
+const DEFAULTS: SaveData = { best: 0, muted: false, music: true, ambient: 'surf-gulls', sfxVolume: 100, backgroundVolume: 130, unlocked: 1 };
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const intIn = (v: unknown, lo: number, hi: number): v is number =>
@@ -59,7 +61,9 @@ export function loadSave(): SaveData {
       best: finite(d?.best) && d.best >= 0 ? Math.floor(d.best) : 0,
       muted: !!d?.muted,
       music: d?.music !== false,
-      ambient: d?.ambient === 'surf-gulls' || d?.ambient === 'waves' || d?.ambient === 'breeze' || d?.ambient === 'off' ? d.ambient : 'original',
+      ambient: d?.ambient === 'waves' || d?.ambient === 'breeze' || d?.ambient === 'off' ? d.ambient : 'surf-gulls',
+      sfxVolume: finite(d?.sfxVolume) ? Math.max(0, Math.min(150, Math.round(d.sfxVolume))) : 100,
+      backgroundVolume: finite(d?.backgroundVolume) ? Math.max(0, Math.min(150, Math.round(d.backgroundVolume))) : 130,
       unlocked: intIn(d?.unlocked, 1, 11) ? d.unlocked : 1,
     };
   } catch {
