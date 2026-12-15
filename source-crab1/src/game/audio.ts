@@ -43,13 +43,14 @@ const ARP = [0, 1, 2, 3, 2, 1, 2, 1];
 const BPM = 92;
 const EIGHTH = 60 / BPM / 2;
 
-export type AmbientMode = 'original' | 'surf-gulls' | 'waves' | 'breeze' | 'off';
+export type AmbientMode = 'surf-gulls' | 'waves' | 'breeze' | 'off';
 
 export class GameAudio {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private sfx: GainNode | null = null;
   private music: GainNode | null = null;
+  private background: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private timer: number | null = null;
   private nextTime = 0;
@@ -59,7 +60,9 @@ export class GameAudio {
   private ambientSource: AudioBufferSourceNode | null = null;
   private ambientLfo: OscillatorNode | null = null;
   private ambientTimer: number | null = null;
-  ambientMode: AmbientMode = 'original';
+  ambientMode: AmbientMode = 'surf-gulls';
+  sfxVolume = 100;
+  backgroundVolume = 130;
 
   muted = false;
   musicOn = true;
@@ -78,11 +81,14 @@ export class GameAudio {
         this.master.gain.value = this.muted ? 0 : 1;
         this.master.connect(ctx.destination);
         this.sfx = ctx.createGain();
-        this.sfx.gain.value = 0.9;
+        this.sfx.gain.value = 1.0;
         this.sfx.connect(this.master);
+        this.background = ctx.createGain();
+        this.background.gain.value = this.backgroundVolume / 100;
+        this.background.connect(this.master);
         this.music = ctx.createGain();
-        this.music.gain.value = 0.45;
-        this.music.connect(this.master);
+        this.music.gain.value = 0.75;
+        this.music.connect(this.background);
 
         const len = Math.floor(ctx.sampleRate * 1.5);
         const buf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -98,6 +104,16 @@ export class GameAudio {
     } catch {
       /* звук не критичен для игры */
     }
+  }
+
+  setSfxVolume(value: number): void {
+    this.sfxVolume = Math.max(0, Math.min(150, Math.round(value)));
+    if (this.sfx && this.ctx) this.sfx.gain.setTargetAtTime(this.sfxVolume / 100, this.ctx.currentTime, 0.025);
+  }
+
+  setBackgroundVolume(value: number): void {
+    this.backgroundVolume = Math.max(0, Math.min(150, Math.round(value)));
+    if (this.background && this.ctx) this.background.gain.setTargetAtTime(this.backgroundVolume / 100, this.ctx.currentTime, 0.025);
   }
 
   setMuted(muted: boolean): void {
@@ -253,7 +269,7 @@ export class GameAudio {
   /** Фоновая атмосфера отделена от игровых эффектов и мелодии. */
   private startAmbient(): void {
     const ctx = this.ctx;
-    if (!ctx || !this.master || !this.noise) return;
+    if (!ctx || !this.background || !this.noise) return;
     this.stopAmbient();
     if (this.ambientMode === 'off') return;
 
@@ -262,20 +278,21 @@ export class GameAudio {
     src.loop = true;
     const filter = ctx.createBiquadFilter();
     filter.type = this.ambientMode === 'breeze' ? 'highpass' : 'lowpass';
-    filter.frequency.value = this.ambientMode === 'breeze' ? 850 : this.ambientMode === 'original' ? 520 : 680;
+    filter.frequency.value = this.ambientMode === 'breeze' ? 850 : 680;
     const g = ctx.createGain();
-    const level = this.ambientMode === 'original' ? 0.035 : this.ambientMode === 'breeze' ? 0.018 : 0.045;
+    // Заметно более выразительная атмосфера; общий уровень регулируется отдельным ползунком.
+    const level = this.ambientMode === 'breeze' ? 0.05 : 0.095;
     g.gain.value = level;
     const lfo = ctx.createOscillator();
     lfo.type = 'sine';
     lfo.frequency.value = this.ambientMode === 'breeze' ? 0.035 : 0.075;
     const lfoGain = ctx.createGain();
-    lfoGain.gain.value = this.ambientMode === 'breeze' ? 0.008 : 0.032;
+    lfoGain.gain.value = this.ambientMode === 'breeze' ? 0.018 : 0.065;
     lfo.connect(lfoGain);
     lfoGain.connect(g.gain);
     src.connect(filter);
     filter.connect(g);
-    g.connect(this.master);
+    g.connect(this.background);
     src.start();
     lfo.start();
     this.ambientSource = src;
@@ -292,7 +309,7 @@ export class GameAudio {
   /** Чайка создаётся Web Audio синтезом; короткие редкие крики не перекрывают игру. */
   private playGullCall(): void {
     const ctx = this.ctx;
-    const dest = this.master;
+    const dest = this.background;
     if (!ctx || !dest || this.muted || document.hidden) return;
     const now = ctx.currentTime;
     const call = (offset: number, start: number, end: number, duration: number, volume: number) => {
@@ -317,9 +334,9 @@ export class GameAudio {
         osc.stop(now + offset + duration + 0.02);
       } catch { /* audio is optional */ }
     };
-    call(0, 980, 1450, 0.34, 0.035);
-    call(0.42, 1250, 820, 0.42, 0.028);
-    if (this.ambientMode === 'surf-gulls') call(1.05, 900, 1320, 0.3, 0.022);
+    call(0, 980, 1450, 0.34, 0.075);
+    call(0.42, 1250, 820, 0.42, 0.062);
+    if (this.ambientMode === 'surf-gulls') call(1.05, 900, 1320, 0.3, 0.05);
   }
 
   /* ---------- строительные блоки ---------- */
